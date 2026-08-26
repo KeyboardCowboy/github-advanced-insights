@@ -4,17 +4,14 @@ about: Something is not working as designed
 labels: '#Bug'
 ---
 
-## Brief Description
+### Expected Results
 
-## Steps to Reproduce
+### Actual Results
+
+### Steps to Reproduce
 1. 
 
-## Expected Results
-
-## Actual Results
-
-## How does it fail?
-
+### How does it fail?
 <!--
 Tick one. This is the field that decides what gets fixed first: a visible error
 annoys someone, but wrong numbers get quoted in a meeting. Most bugs in this tool
@@ -26,8 +23,7 @@ are the quiet kind.
 - [ ] It silently omits data
 - [ ] Something looks wrong visually
 
-## Where it happens
-
+### Where it happens
 <!--
 Optional. Tick one if you know, otherwise leave it for whoever picks the issue
 up. The stages are separate enough that this narrows the search a lot.
@@ -42,7 +38,16 @@ up. The stages are separate enough that this narrows the search a lot.
 - [ ] CLI
 - [ ] not sure
 
-## References/Screenshots
+### References/Screenshots
 
-## Acceptance Criteria
+### Acceptance Criteria
 <!-- Complete the sentence "When this issue is complete, ..." -->
+
+---
+
+### Implementation Plan
+<!-- For the agents writing the code, describe how the work should be completed and outline the details of the scope so there is no room for interpretation or questions when starting. -->
+
+#### Implementation Questions
+<!-- List any questions the PM or PO needs to answer for the developer to be able to complete the implementation plan. -->
+1. 

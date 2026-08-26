@@ -68,6 +68,18 @@ names a **board** (owner + number) and an **account** by id; an account names a
 *source* for a token (the `gh` CLI or an env var), never a token. That last part
 matters because a workspace can be shared as its own repo.
 
+### Status history is recorded by name, not by id
+
+GitHub writes a column's *name of the day* into every status-change event and exposes no
+option id anywhere in the timeline, so a renamed column orphans its own history and the
+reports measuring it silently shrink (#61). `status_ledger.py` is the tool's own record:
+every fetch notes the board's `[{id, name}]`, and `fetch` freezes the resulting alias set
+into the raw cache as `measure_status_names` so `normalize` stays a function of its inputs.
+A former name now used by a *different* column is dropped rather than trusted.
+
+Raw caches written before this exist in the wild and have no `measure_status_names`;
+normalize falls back to the column's current name, which is what they were built with.
+
 ### One network seam
 
 Every GraphQL call in the tool goes through `github.graphql`. Nothing else opens

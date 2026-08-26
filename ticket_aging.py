@@ -58,6 +58,7 @@ import workspace
 from github import GitHubError, graphql
 from projects import account_for, get_project, list_projects, owner_scope
 from markup import render as render_markup
+import status_ledger
 from status_history import fetch_histories, parse_ts
 
 # Templates ship with the code; everything else lives in the workspace, which is
@@ -250,6 +251,11 @@ def fetch_board_items(definition, project, account, scope):
             projectV2(number: {definition["project_number"]}) {{
               number
               title
+              # Ids as well as names: a rename keeps the id, and the id is the
+              # only thing that survives one. See status_ledger.
+              field(name: "Status") {{
+                ... on ProjectV2SingleSelectField {{ options {{ id name }} }}
+              }}
               items(first: {ITEMS_PAGE_SIZE}, query: "{escaped}"{after}) {{
                 totalCount
                 pageInfo {{ hasNextPage endCursor }}
@@ -313,11 +319,22 @@ def fetch_report(slug):
             file=sys.stderr,
         )
 
+    # Record what the board's columns are called today, then resolve every name
+    # this report's column has ever had. Done here rather than in normalize so
+    # that stage stays a function of the files it is given: the alias set is an
+    # input to the numbers, so it is frozen alongside them. A former name added
+    # to the ledger by hand therefore takes effect on the next fetch.
+    options = (board.get("field") or {}).get("options") or []
+    ledger = status_ledger.record(project["id"], options)
+    status_names = status_ledger.names_for_status(
+        ledger, project["id"], options, definition["measure_status"])
+
     raw = {
         "fetched_at": datetime.now(timezone.utc).isoformat(),
         "board": {"number": board["number"], "title": board["title"]},
         "filter": definition["filter"],
         "measure_status": definition["measure_status"],
+        "measure_status_names": status_names,
         "project": project["id"],
         # Node ids, not issue numbers: a board can span repositories, where
         # numbers are no longer unique.
@@ -338,17 +355,27 @@ def fetch_report(slug):
 # Stage 2 -- normalize
 # --------------------------------------------------------------------------
 
-def last_entry_into_status(timeline, project_number, status):
-    """Timestamp of the most recent move into `status` on this board, or None."""
+def last_entry_into_status(timeline, project_number, names):
+    """The most recent event moving this issue into the column, or None.
+
+    `names` is every name the column has been known by, current one last.
+    GitHub writes the name into the event rather than the option id, so after a
+    rename the older events name a column the board no longer has -- matching on
+    the current name alone loses them all. See status_ledger.
+
+    Returns the event rather than its timestamp, so the caller can see which
+    name matched and say so.
+    """
+    wanted = set(names)
     entries = [
         event
         for event in timeline["timelineItems"]["nodes"]
         if event
         and (event.get("project") or {}).get("number") == project_number
-        and event["status"] == status
+        and event["status"] in wanted
     ]
     # Timeline nodes arrive oldest-first, so the last match starts the current stint.
-    return parse_ts(entries[-1]["createdAt"]) if entries else None
+    return entries[-1] if entries else None
 
 
 def build_stats(days, oldest_issue, threshold, noun):
@@ -433,7 +460,7 @@ def build_bins(rows, bin_days, max_bars=None):
     return bins
 
 
-def derived_notes(rows, unknown, batch_days, status, threshold):
+def derived_notes(rows, unknown, batch_days, status, threshold, former_names):
     """Notes that state facts about THIS data, appended to the authored ones.
 
     Kept out of the view so the template never composes a sentence, and out of
@@ -454,14 +481,29 @@ def derived_notes(rows, unknown, batch_days, status, threshold):
         f"**Only the current stint counts.** A ticket that left {status} and came back is "
         f"aged from its latest entry, not its first."
     )
+    if former_names:
+        # Said out loud because the number depends on a fact GitHub does not
+        # record. The events name a column that no longer exists; that they
+        # describe *this* column is something the ledger was told, not something
+        # the API can confirm.
+        listed = ", ".join(f'"{name}"' for name in sorted(former_names))
+        aged = sum(former_names.values())
+        subject = "ticket is" if aged == 1 else "tickets are"
+        notes.append(
+            f"**This column has been renamed.** {aged} {subject} aged from history "
+            f"recorded under {listed}, which GitHub still stores against the older "
+            f"name. Their ages span the rename rather than restarting at it."
+        )
     if unknown:
         listed = ", ".join(f"#{u['number']}" for u in unknown)
         count = len(unknown)
         subject = "ticket has" if count == 1 else "tickets have"
         notes.append(
             f"**{count} {subject} no recorded entry event** and are excluded from the counts: "
-            f"{listed}. This usually means their board history predates GitHub's status-event "
-            f"tracking."
+            f"{listed}. Either their board history predates GitHub's status-event tracking, "
+            f"or this column was renamed before the tool first read this board -- a rename "
+            f"leaves the old events naming a column that is gone, and only "
+            f"status-history.json can reconnect them."
         )
     elif rows:
         notes.append(
@@ -499,19 +541,31 @@ def normalize_report(slug):
             f"Run: ticket_aging.py fetch {slug}"
         )
 
+    # Older raw files predate the ledger and knew only the column's name of the
+    # day, which is exactly what they were built with.
+    status_names = raw.get("measure_status_names") or [status]
+
     rows, unknown = [], []
+    former_names = {}
     for issue_id in raw["issue_ids"]:
         timeline = raw["timelines"].get(issue_id)
         if not timeline:
             unknown.append({"number": "?", "title": "(no longer resolves)"})
             continue
 
-        entered = last_entry_into_status(timeline, project_number, status)
-        if entered is None:
-            # No recorded entry event -- usually board history predating
-            # GitHub's status-event tracking. Surfaced rather than counted as 0.
+        entry = last_entry_into_status(timeline, project_number, status_names)
+        if entry is None:
+            # No recorded entry under any name this column has had. Surfaced
+            # rather than counted as 0.
             unknown.append({"number": timeline["number"], "title": timeline["title"]})
             continue
+
+        entered = parse_ts(entry["createdAt"])
+        if entry["status"] != status:
+            # Aged from history filed under an earlier name for this column.
+            # Counted here and named in the notes: the number is sound, but a
+            # reader deserves to know it rests on the rename being recorded.
+            former_names[entry["status"]] = former_names.get(entry["status"], 0) + 1
 
         days = (snapshot_at - entered).total_seconds() / 86400
         rows.append({
@@ -549,7 +603,8 @@ def normalize_report(slug):
     # model then carries HTML that is already safe, and the view stays dumb.
     copy["info_html"] = render_markup(copy.pop("info_panel", ""))
     copy["notes"] = list(copy.get("notes", [])) + derived_notes(
-        rows, unknown, batch_days, status, definition["threshold_days"]
+        rows, unknown, batch_days, status, definition["threshold_days"],
+        former_names,
     )
 
     view_model = {

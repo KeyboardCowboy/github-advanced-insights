@@ -57,6 +57,8 @@ def workspace_dir():
 WORKSPACE = workspace_dir()
 ACCOUNTS_PATH = WORKSPACE / "accounts.json"
 PROJECTS_PATH = WORKSPACE / "projects.json"
+# Shareable, like projects.json: facts about the boards, not about the reader.
+STATUS_HISTORY_PATH = WORKSPACE / "status-history.json"
 DEFINITIONS_DIR = WORKSPACE / "definitions"
 CACHE_DIR = WORKSPACE / "cache"
 

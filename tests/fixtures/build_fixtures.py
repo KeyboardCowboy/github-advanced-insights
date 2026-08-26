@@ -30,6 +30,8 @@ the whole reason not to test against real data:
   batch-day       four tickets entering on one day, which triggers batch flagging
   overflow        more tickets than max_bars allows, producing the "+" bucket
   empty           a report that matches nothing and must render zeros
+  renamed-column  a column renamed after its tickets arrived, so their history
+                  is filed under a name the board no longer has
 """
 import json
 import os
@@ -82,13 +84,20 @@ def ticket(number, title, history, repo=DEFAULT_REPO):
     }
 
 
-def raw(measure_status, tickets, additional_filter="is:open"):
+def raw(measure_status, tickets, additional_filter="is:open", names=None):
+    """One fetched payload.
+
+    `names` is every name the measured column has been known by, oldest first,
+    as fetch resolves it from the status ledger. It defaults to just the current
+    name, which is what a column that has never been renamed produces.
+    """
     composed = " ".join(p for p in (f'status:"{measure_status}"', additional_filter) if p)
     return {
         "fetched_at": FETCHED_AT,
         "board": BOARD,
         "filter": composed,
         "measure_status": measure_status,
+        "measure_status_names": names or [measure_status],
         "project": PROJECT_ID,
         "issue_ids": [t["id"] for t in tickets],
         "timelines": {t["id"]: t for t in tickets},
@@ -195,11 +204,46 @@ def empty():
     return "empty", raw("Done", []), definition("Done", title="Empty")
 
 
-CASES = [baseline, no_entry_event, multi_repo, batch_day, overflow, empty]
+def renamed_column():
+    """A column renamed after its tickets arrived in it (#61).
+
+    GitHub writes the column's name of the day into each event and never the
+    option id, so every event here says "Todo" while the board now calls that
+    column "Backlog". Matching on the current name alone finds no entry for any
+    of them and the report empties itself -- which is the bug. The ledger
+    supplies the former name, and #503 is the control: it arrived after the
+    rename and is aged the ordinary way.
+    """
+    tickets = [
+        ticket(501, "Filed before the rename", [("2026-05-10", "Todo")]),
+        ticket(502, "Also before the rename", [("2026-05-28", "Todo")]),
+        ticket(503, "Filed after the rename", [("2026-06-09", "Backlog")]),
+    ]
+    return ("renamed-column",
+            raw("Backlog", tickets, names=["Todo", "Backlog"]),
+            definition("Backlog", title="Renamed column"))
+
+
+CASES = [baseline, no_entry_event, multi_repo, batch_day, overflow, empty,
+         renamed_column]
 
 
 EXPECTED = FIXTURES / "expected"
 REPO_ROOT = FIXTURES.parent.parent
+
+
+def drop_workspace_gitignore():
+    """Remove the .gitignore `workspace.ensure()` drops into a new workspace.
+
+    That file is right for a real installation and wrong here: it ignores
+    `cache/`, and this workspace's `cache/` holds *committed* raw fixtures. Left
+    in place it silently hides every newly generated one from git, so a fixture
+    added here would have its definition and golden committed and its raw data
+    left behind -- which fails only in CI, on someone else's clone.
+    """
+    stray = WORKSPACE / ".gitignore"
+    if stray.exists():
+        stray.unlink()
 
 
 def update_goldens(slugs):
@@ -256,6 +300,9 @@ def main():
     else:
         print("\n  Fixtures written. Goldens NOT updated; pass --update-goldens "
               "if the\n  expected output is meant to change.")
+
+    # Last, because update_goldens runs the CLI, which creates it.
+    drop_workspace_gitignore()
 
 
 if __name__ == "__main__":

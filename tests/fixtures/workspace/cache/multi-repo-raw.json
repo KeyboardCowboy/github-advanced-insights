@@ -6,6 +6,9 @@
   },
   "filter": "status:\"Blocked\" is:open",
   "measure_status": "Blocked",
+  "measure_status_names": [
+    "Blocked"
+  ],
   "project": "acme-board",
   "issue_ids": [
     "I_fixture301",

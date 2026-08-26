@@ -20,6 +20,7 @@ leaves no changes behind and gives the same result on any machine.
 | `test_bins.py` | `build_bins`: band edges, empty bands, the overflow bucket |
 | `test_markup.py` | `markup.render`: formatting, and that raw HTML stays inert |
 | `test_validation.py` | the account, project and report validators |
+| `test_status_ledger.py` | the record of what each Status column has been called |
 | `test_filter_composition.py` | the GitHub filter built from `measure_status` |
 
 ## Fixtures
@@ -49,6 +50,7 @@ a live board cannot be relied on to contain:
 | `batch-day` | four tickets entering on one day, triggering batch flagging |
 | `overflow` | more tickets than `max_bars` allows, producing the trailing bucket |
 | `empty` | a report matching nothing, which must render zeros rather than fail |
+| `renamed-column` | history filed under a name the board no longer has, after a rename |
 
 Synthetic data also keeps real issue titles out of a public repository.
 

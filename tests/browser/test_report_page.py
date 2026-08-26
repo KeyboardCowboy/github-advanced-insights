@@ -13,7 +13,7 @@ import json
 import unittest
 
 from tests.browser import fake_github
-from tests.browser.harness import BrowserTest, expect
+from tests.browser.harness import FIXTURE_REPORTS, BrowserTest, expect
 
 
 class ReportSwitching(BrowserTest):
@@ -33,7 +33,7 @@ class ReportSwitching(BrowserTest):
             "els => els.map(e => e.dataset.slug)")
         self.assertEqual(sorted(slugs),
                          ["baseline", "batch-day", "empty", "multi-repo",
-                          "no-entry-event", "overflow"])
+                          "no-entry-event", "overflow", "renamed-column"])
 
     def test_selecting_a_report_draws_its_data(self):
         self.page.click('.report-link[data-slug="overflow"]')
@@ -138,7 +138,7 @@ class ScopeFilters(BrowserTest):
         self.assertEqual(self.visible_slugs(), ["beta-report"])
 
         self.page.select_option("#scope-project", "acme-board")
-        expect(self.page.locator(".report-link")).to_have_count(6)
+        expect(self.page.locator(".report-link")).to_have_count(FIXTURE_REPORTS)
         self.assertNotIn("beta-report", self.visible_slugs())
 
     def test_filtering_by_account_narrows_to_that_accounts_boards(self):
@@ -228,7 +228,7 @@ class RememberedScope(BrowserTest):
         self.page.select_option("#scope-project", "beta-board")
         expect(self.page.locator(".report-link")).to_have_count(1)
         self.page.select_option("#scope-project", "acme-board")
-        expect(self.page.locator(".report-link")).to_have_count(6)
+        expect(self.page.locator(".report-link")).to_have_count(FIXTURE_REPORTS)
 
         self.goto("/")
         expect(self.page.locator("#scope-project")).to_have_value("acme-board")
@@ -331,7 +331,7 @@ class SingleOptionReadout(BrowserTest):
     def test_the_reports_are_not_filtered_by_it(self):
         # The readout describes the scope; it does not narrow anything, because
         # with one value there is nothing to narrow to.
-        expect(self.page.locator(".report-link")).to_have_count(6)
+        expect(self.page.locator(".report-link")).to_have_count(FIXTURE_REPORTS)
         self.assertNoPageErrors()
 
 
@@ -402,7 +402,7 @@ class ReorderingReports(BrowserTest):
         return [slug for slug, _ in sorted(definitions.items(), key=lambda kv: (kv[1], kv[0]))]
 
     def test_the_links_advertise_that_they_can_be_dragged(self):
-        expect(self.page.locator('.report-link[draggable="true"]')).to_have_count(6)
+        expect(self.page.locator('.report-link[draggable="true"]')).to_have_count(FIXTURE_REPORTS)
 
     def test_dragging_a_report_upwards_moves_it(self):
         # Source and target come from the list as it stands. The class shares
@@ -624,10 +624,11 @@ class RefreshAllReports(BrowserTest):
         self.assertLess(sidebar.index("refresh-all"), sidebar.index("report-links"))
 
     def test_it_refreshes_every_report_in_the_list(self):
-        expect(self.page.locator(".report-link")).to_have_count(6)
+        expect(self.page.locator(".report-link")).to_have_count(FIXTURE_REPORTS)
         self.page.click("#refresh-all")
 
-        expect(self.page.locator("#sweep-note-summary")).to_have_text("6 reports updated")
+        expect(self.page.locator("#sweep-note-summary")).to_have_text(
+            f"{FIXTURE_REPORTS} reports updated")
         for sub in self.sub_lines():
             self.assertIn("just now", sub, "a report was left stale by the sweep")
         self.assertNoPageErrors()
@@ -636,18 +637,18 @@ class RefreshAllReports(BrowserTest):
         # Only 'baseline' is prebuilt, so a view model for each of the other
         # five is the evidence that the pipeline really ran per report.
         self.page.click("#refresh-all")
-        expect(self.page.locator("#sweep-note-summary")).to_have_text("6 reports updated")
+        expect(self.page.locator("#sweep-note-summary")).to_have_text(
+            f"{FIXTURE_REPORTS} reports updated")
 
         models = sorted(p.name for p in (self.workspace / "cache").glob("*-view-model.json"))
-        self.assertEqual(models, [
-            "baseline-view-model.json", "batch-day-view-model.json",
-            "empty-view-model.json", "multi-repo-view-model.json",
-            "no-entry-event-view-model.json", "overflow-view-model.json",
-        ])
+        expected = sorted(f"{p.stem}-view-model.json"
+                          for p in (self.workspace / "definitions").glob("*.json"))
+        self.assertEqual(models, expected)
 
     def test_the_button_goes_back_to_offering_the_sweep_afterwards(self):
         self.page.click("#refresh-all")
-        expect(self.page.locator("#sweep-note-summary")).to_have_text("6 reports updated")
+        expect(self.page.locator("#sweep-note-summary")).to_have_text(
+            f"{FIXTURE_REPORTS} reports updated")
 
         expect(self.page.locator("#refresh-all")).to_have_text("Refresh all")
         expect(self.page.locator("#refresh-all")).to_be_enabled()
@@ -728,7 +729,8 @@ class RefreshAllReports(BrowserTest):
         expect(self.page.locator("#controls")).to_be_hidden()
 
         self.page.click("#refresh-all")
-        expect(self.page.locator("#sweep-note-summary")).to_have_text("6 reports updated")
+        expect(self.page.locator("#sweep-note-summary")).to_have_text(
+            f"{FIXTURE_REPORTS} reports updated")
         expect(self.page.locator("#dashboard-view")).to_be_visible()
         self.assertNoPageErrors()
 
@@ -755,7 +757,8 @@ class RefreshAllRedrawsTheOpenReport(BrowserTest):
         expect(self.page.locator("#meta")).to_contain_text("15 Jun 2026")
 
         self.page.click("#refresh-all")
-        expect(self.page.locator("#sweep-note-summary")).to_have_text("6 reports updated")
+        expect(self.page.locator("#sweep-note-summary")).to_have_text(
+            f"{FIXTURE_REPORTS} reports updated")
         expect(self.page.locator("#meta")).not_to_contain_text("15 Jun 2026")
 
 
@@ -775,10 +778,11 @@ class RefreshAllRespectsTheFilters(BrowserTest):
     def test_a_board_that_is_filtered_out_is_left_alone(self):
         self.goto("/")
         expect(self.page.locator("#scope-project")).to_have_value("acme-board")
-        expect(self.page.locator(".report-link")).to_have_count(6)
+        expect(self.page.locator(".report-link")).to_have_count(FIXTURE_REPORTS)
 
         self.page.click("#refresh-all")
-        expect(self.page.locator("#sweep-note-summary")).to_have_text("6 reports updated")
+        expect(self.page.locator("#sweep-note-summary")).to_have_text(
+            f"{FIXTURE_REPORTS} reports updated")
 
         # beta-report is the one report on the other board, and it has never
         # been fetched -- so a model for it would mean the sweep reached it.
@@ -787,11 +791,12 @@ class RefreshAllRespectsTheFilters(BrowserTest):
             "the sweep refreshed a report the sidebar was not listing")
 
     def test_switching_boards_drops_the_outcome_of_the_last_sweep(self):
-        # "6 reports updated" describes the list that was on screen, not the one
+        # The summary describes the list that was on screen, not the one
         # replacing it.
         self.goto("/")
         self.page.click("#refresh-all")
-        expect(self.page.locator("#sweep-note-summary")).to_have_text("6 reports updated")
+        expect(self.page.locator("#sweep-note-summary")).to_have_text(
+            f"{FIXTURE_REPORTS} reports updated")
 
         self.page.select_option("#scope-project", "beta-board")
         expect(self.page.locator("#sweep-note-summary")).not_to_be_visible()
@@ -828,9 +833,10 @@ class RefreshAllSurvivesAFailedReport(BrowserTest):
         self.goto("/")
 
     def test_the_reports_after_the_failure_are_still_refreshed(self):
-        expect(self.page.locator(".report-link")).to_have_count(8)
+        expect(self.page.locator(".report-link")).to_have_count(FIXTURE_REPORTS + 2)
         self.page.click("#refresh-all")
-        expect(self.page.locator("#sweep-note-summary")).to_have_text("6 updated, 2 failed")
+        expect(self.page.locator("#sweep-note-summary")).to_have_text(
+            f"{FIXTURE_REPORTS} updated, 2 failed")
 
         for slug in ("baseline", "empty", "overflow"):
             self.assertTrue(
@@ -852,7 +858,8 @@ class RefreshAllSurvivesAFailedReport(BrowserTest):
         # Two reports, one reason. Repeating it per report would bury the fix
         # in a list, which is exactly what it is not.
         self.page.click("#refresh-all")
-        expect(self.page.locator("#sweep-note-summary")).to_have_text("6 updated, 2 failed")
+        expect(self.page.locator("#sweep-note-summary")).to_have_text(
+            f"{FIXTURE_REPORTS} updated, 2 failed")
         self.assertEqual(
             self.page.locator("#sweep-note-detail").text_content(),
             "Simulated API failure.")
@@ -902,7 +909,8 @@ class RefreshAllSurvivesAFailedReport(BrowserTest):
 
     def test_the_report_that_failed_still_says_it_has_no_data(self):
         self.page.click("#refresh-all")
-        expect(self.page.locator("#sweep-note-summary")).to_have_text("6 updated, 2 failed")
+        expect(self.page.locator("#sweep-note-summary")).to_have_text(
+            f"{FIXTURE_REPORTS} updated, 2 failed")
         expect(self.page.locator('.report-link[data-slug="broken"] .sub')
                ).to_have_text("not fetched")
         self.assertNoPageErrors()

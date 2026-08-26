@@ -6,6 +6,9 @@
   },
   "filter": "status:\"Ready for QA\" is:open",
   "measure_status": "Ready for QA",
+  "measure_status_names": [
+    "Ready for QA"
+  ],
   "project": "acme-board",
   "issue_ids": [
     "I_fixture401",

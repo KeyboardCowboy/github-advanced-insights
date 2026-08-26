@@ -19,6 +19,12 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 FIXTURE_WORKSPACE = REPO_ROOT / "tests" / "fixtures" / "workspace"
 
+# How many reports the fixture workspace defines. Derived rather than written
+# down: adding a fixture case used to mean correcting a dozen hardcoded counts
+# across the browser tests, where the failures read as regressions in the page
+# rather than as arithmetic about the fixtures.
+FIXTURE_REPORTS = len(list((FIXTURE_WORKSPACE / "definitions").glob("*.json")))
+
 try:
     from playwright.sync_api import expect, sync_playwright
     PLAYWRIGHT_AVAILABLE = True

@@ -6,6 +6,9 @@
   },
   "filter": "status:\"In QA\" is:open",
   "measure_status": "In QA",
+  "measure_status_names": [
+    "In QA"
+  ],
   "project": "acme-board",
   "issue_ids": [
     "I_fixture501",

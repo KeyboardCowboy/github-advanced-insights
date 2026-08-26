@@ -144,10 +144,12 @@ both `prefers-color-scheme` and an explicit `data-theme`.
 - **Commits** are imperative subject, wrapped body explaining the problem and
   the reasoning, ending `Refs #NN`. Work lands on a branch (`feat/`, `chore/`,
   `fix/`) and merges via PR.
-- **Issues** use the templates in `.github/ISSUE_TEMPLATE/` and a punctuated
-  label scheme (`#Bug`, `#Feature`, `#Task`, `#Documentation`). The
-  `write-issue` skill covers this and the project board fields — use it rather
-  than filing by hand.
+- **Issues** follow `.claude/rules/issue-workflow.md`: five templates in
+  `.github/ISSUE_TEMPLATE/`, a punctuated label scheme (`#` type, `!` blocked
+  on a human, unpunctuated facet), and a board where Bug/Feature/Task pass
+  through `Planning` — an agent drafts the Implementation Plan, and nothing
+  reaches `Ready` without an explicit human approval. The `write-issue` skill
+  covers how to write one well; use it rather than filing by hand.
 - **This is a public repository.** Keep real org, board, account and issue
   identifiers out of source, docs and fixtures; the vocabulary to use is the
   fixtures' own (`acme`, board 1, issues 101/102).

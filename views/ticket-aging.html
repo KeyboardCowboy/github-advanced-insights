@@ -23,6 +23,9 @@
     --ink-3:       #838c97;
     --series:      #2a78d6;
     --series-soft: #dbe8f9;
+    /* The same pair settings.html and report-form.html use for a passing test,
+       so "this worked" is one colour across the whole tool. */
+    --good:        #1a7f45;
     --accent-rule: #b9331f;
     --shadow:      0 1px 2px rgba(18, 22, 28, .06), 0 8px 24px -12px rgba(18, 22, 28, .18);
   }
@@ -39,6 +42,7 @@
       --ink-3:       #7f837c;
       --series:      #3987e5;
       --series-soft: #1f3450;
+      --good:        #3fb950;
       --accent-rule: #e07a68;
       --shadow:      0 1px 2px rgba(0, 0, 0, .5), 0 8px 24px -12px rgba(0, 0, 0, .7);
     }
@@ -55,6 +59,7 @@
     --ink-3:       #7f837c;
     --series:      #3987e5;
     --series-soft: #1f3450;
+    --good:        #3fb950;
     --accent-rule: #e07a68;
     --shadow:      0 1px 2px rgba(0, 0, 0, .5), 0 8px 24px -12px rgba(0, 0, 0, .7);
   }
@@ -248,6 +253,17 @@
   }
   .sweep-note-summary { color: var(--ink-3); }
   .sweep-note.error .sweep-note-summary { color: var(--accent-rule); }
+  .sweep-note.ok .sweep-note-summary { color: var(--good); }
+  /* A pseudo-element rather than markup, because the summary is written with
+     textContent and would wipe a sibling node on every update. */
+  .sweep-note.ok .sweep-note-summary::before {
+    content: "\2713";
+    /* Deliberately not the mono stack the text uses: the tick is drawn from
+       whichever installed font actually carries the glyph, and the sans stack
+       reaches one more reliably than the monospace one does. */
+    font-family: var(--font-sans); font-weight: 700;
+    margin-right: 6px;
+  }
   .sweep-note-detail {
     color: var(--ink-2); margin-top: 5px; line-height: 1.5;
     white-space: pre-line;   /* one line per distinct reason */
@@ -1183,6 +1199,7 @@
     $("sweep-note-dismiss").hidden = !isError;
     note.title = title;
     note.classList.toggle("error", isError);
+    note.classList.toggle("ok", !isError);
     note.classList.add("is-open");
 
     if (!isError) {

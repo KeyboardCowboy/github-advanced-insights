@@ -668,6 +668,40 @@ class RefreshAllReports(BrowserTest):
         # ends rather than when the click happened.
         expect(self.page.locator("#sweep-note-summary")).not_to_be_visible(timeout=9000)
 
+    def test_a_success_is_marked_with_the_tool_s_own_green_and_a_tick(self):
+        """`--good` is the colour settings.html uses for a passing test.
+
+        It is read off the computed style rather than compared to a hex
+        literal, so this asserts "the shared token", not "this exact green" --
+        retuning the palette should not fail a test about the sweep.
+        """
+        self.page.click("#refresh-all")
+        expect(self.page.locator("#sweep-note.ok")).to_have_count(1)
+
+        summary, good = self.page.evaluate("""() => {
+          const el = document.getElementById('sweep-note-summary');
+          return [getComputedStyle(el).color,
+                  getComputedStyle(document.documentElement)
+                    .getPropertyValue('--good').trim()];
+        }""")
+        self.assertNotEqual(good, "", "--good is not defined in this view")
+        self.assertEqual(summary, self.page.evaluate(
+            "c => { const d = document.createElement('div');"
+            " d.style.color = c; document.body.appendChild(d);"
+            " const v = getComputedStyle(d).color; d.remove(); return v; }", good))
+
+        tick = self.page.evaluate(
+            "getComputedStyle(document.getElementById('sweep-note-summary'),"
+            " '::before').content")
+        self.assertIn("✓", tick)
+
+    def test_a_success_is_not_also_marked_as_an_error(self):
+        # The two states are mutually exclusive, and both classes are toggled
+        # on the same element, so a stale one would tint the wrong panel.
+        self.page.click("#refresh-all")
+        expect(self.page.locator("#sweep-note.ok")).to_have_count(1)
+        expect(self.page.locator("#sweep-note.error")).to_have_count(0)
+
     def test_the_panel_opens_and_closes_on_a_transition(self):
         """Asserted as a declaration, not as a measurement.
 
@@ -830,6 +864,21 @@ class RefreshAllSurvivesAFailedReport(BrowserTest):
         expect(self.page.locator("#sweep-note")).to_have_attribute(
             "title",
             "broken: Simulated API failure.\nbroken-too: Simulated API failure.")
+
+    def test_a_failure_gets_neither_the_green_nor_the_tick(self):
+        """The inverse of the success case: the two must differ at a glance.
+
+        Both classes are toggled on the same element, so a stale `ok` would put
+        a green tick on a panel reporting five failures.
+        """
+        self.page.click("#refresh-all")
+        expect(self.page.locator("#sweep-note.error")).to_have_count(1)
+        expect(self.page.locator("#sweep-note.ok")).to_have_count(0)
+
+        tick = self.page.evaluate(
+            "getComputedStyle(document.getElementById('sweep-note-summary'),"
+            " '::before').content")
+        self.assertNotIn("✓", tick)
 
     def test_a_failure_stays_put_rather_than_timing_out(self):
         """A sweep can take a minute, and the reader may not be watching.

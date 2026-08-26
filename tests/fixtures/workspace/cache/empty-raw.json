@@ -6,6 +6,9 @@
   },
   "filter": "status:\"Done\" is:open",
   "measure_status": "Done",
+  "measure_status_names": [
+    "Done"
+  ],
   "project": "acme-board",
   "issue_ids": [],
   "timelines": {}

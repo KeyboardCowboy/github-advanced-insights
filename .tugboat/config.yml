@@ -28,14 +28,27 @@ services:
 
       # Import data. Also once, on the base preview.
       update:
-        # The fixture workspace is read-only in the checkout and the tool writes
-        # to its workspace, so it gets a copy of its own.
+        # Nothing to import. The preview's data comes from the checkout, which
+        # makes it derived rather than imported -- so it is copied in `build`.
         - mkdir -p /var/lib/gh-insights
-        - cp -r "${TUGBOAT_ROOT}/tests/fixtures/workspace/." /var/lib/gh-insights/
 
       # Build the site. Runs on every preview, including ones cloned from the
       # base, so anything derived from the checked-out code belongs here.
       build:
+        # The fixture workspace is read-only in the checkout and the tool writes
+        # to its workspace, so it gets a copy of its own -- refreshed from *this*
+        # checkout on every build.
+        #
+        # This copy used to live in `update`, which runs once on the base
+        # preview and is inherited by every preview cloned from it. A branch
+        # that added a fixture then normalized it against the base's workspace,
+        # where its raw data does not exist, and the preview failed on a branch
+        # whose own checkout was perfectly fine. Deleting first, so a fixture a
+        # branch removes does not linger.
+        - |
+          rm -rf /var/lib/gh-insights
+          mkdir -p /var/lib/gh-insights
+          cp -r "${TUGBOAT_ROOT}/tests/fixtures/workspace/." /var/lib/gh-insights/
         # Turn the fixture raw data into view models, so reports open with
         # charts and tables rather than "never fetched". This is the real
         # pipeline, not a canned file: a change that breaks normalize fails the

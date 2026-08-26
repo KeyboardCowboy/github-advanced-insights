@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 
 import tests.helpers  # noqa: F401  -- points the tool at the fixtures
-from tests.helpers import FIXTURE_WORKSPACE, REPO_ROOT
+from tests.helpers import FIXTURE_SLUGS, FIXTURE_WORKSPACE, REPO_ROOT
 
 
 class Reorder(unittest.TestCase):
@@ -40,17 +40,22 @@ class Reorder(unittest.TestCase):
         return result, workspace
 
     def test_it_assigns_spaced_values_in_the_order_given(self):
+        # The tail is taken from whatever the fixtures hold rather than named:
+        # reorder_reports insists on the complete set, so spelling the slugs out
+        # here made adding a fixture case fail a test about arithmetic.
         result, workspace = self.run_in_workspace("""
 import json, report_store
-written = report_store.reorder_reports(
-    ["overflow", "baseline", "empty", "batch-day", "multi-repo", "no-entry-event"])
-print(json.dumps(written))
+rest = [s for s in sorted(report_store.existing_slugs())
+        if s not in ("overflow", "baseline")]
+print(json.dumps(report_store.reorder_reports(["overflow", "baseline"] + rest)))
 """)
         self.assertEqual(result.returncode, 0, result.stderr)
         written = json.loads(result.stdout)
+        self.assertEqual(len(written), len(FIXTURE_SLUGS))
         self.assertEqual(written["overflow"], 10)
         self.assertEqual(written["baseline"], 20)
-        self.assertEqual(written["no-entry-event"], 60)
+        # Spaced by ten throughout, so the last sits at ten times the count.
+        self.assertEqual(max(written.values()), 10 * len(FIXTURE_SLUGS))
 
     def test_gaps_are_left_between_neighbours(self):
         # So a later hand-edit can slot one report between two without
@@ -60,7 +65,8 @@ import json, report_store
 print(json.dumps(sorted(report_store.reorder_reports(
     sorted(report_store.existing_slugs())).values())))
 """)
-        self.assertEqual(json.loads(result.stdout), [10, 20, 30, 40, 50, 60])
+        values = json.loads(result.stdout)
+        self.assertEqual(values, [10 * (n + 1) for n in range(len(FIXTURE_SLUGS))])
 
     def test_nothing_but_order_is_touched(self):
         """Reordering is not an edit of what a report measures."""
@@ -127,14 +133,14 @@ except ValueError as exc:
         # is what actually matters -- not the numbers in isolation.
         result, _ = self.run_in_workspace("""
 import json, report_store, ticket_aging
-report_store.reorder_reports(
-    ["overflow", "empty", "baseline", "batch-day", "multi-repo", "no-entry-event"])
+rest = [s for s in sorted(report_store.existing_slugs())
+        if s not in ("overflow", "empty")]
+report_store.reorder_reports(["overflow", "empty"] + rest)
 print(json.dumps(ticket_aging.ordered_slugs()))
 """)
-        self.assertEqual(
-            json.loads(result.stdout),
-            ["overflow", "empty", "baseline", "batch-day", "multi-repo",
-             "no-entry-event"])
+        expected = ["overflow", "empty"] + [
+            s for s in FIXTURE_SLUGS if s not in ("overflow", "empty")]
+        self.assertEqual(json.loads(result.stdout), expected)
 
 
 if __name__ == "__main__":

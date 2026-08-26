@@ -6,6 +6,9 @@
   },
   "filter": "status:\"In Review\" is:open",
   "measure_status": "In Review",
+  "measure_status_names": [
+    "In Review"
+  ],
   "project": "acme-board",
   "issue_ids": [
     "I_fixture201",

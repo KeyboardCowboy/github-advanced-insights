@@ -1,0 +1,99 @@
+{
+  "fetched_at": "2026-06-15T12:00:00+00:00",
+  "board": {
+    "number": 1,
+    "title": "Acme Delivery"
+  },
+  "filter": "status:\"Backlog\" is:open",
+  "measure_status": "Backlog",
+  "measure_status_names": [
+    "Todo",
+    "Backlog"
+  ],
+  "project": "acme-board",
+  "issue_ids": [
+    "I_fixture501",
+    "I_fixture502",
+    "I_fixture503"
+  ],
+  "timelines": {
+    "I_fixture501": {
+      "id": "I_fixture501",
+      "number": 501,
+      "title": "Filed before the rename",
+      "url": "https://github.com/acme/widgets/issues/501",
+      "repository": {
+        "nameWithOwner": "acme/widgets"
+      },
+      "timelineItems": {
+        "totalCount": 1,
+        "nodes": [
+          {
+            "createdAt": "2026-05-10T09:00:00Z",
+            "previousStatus": "",
+            "status": "Todo",
+            "actor": {
+              "login": "a-person"
+            },
+            "project": {
+              "number": 1,
+              "title": "Acme Delivery"
+            }
+          }
+        ]
+      }
+    },
+    "I_fixture502": {
+      "id": "I_fixture502",
+      "number": 502,
+      "title": "Also before the rename",
+      "url": "https://github.com/acme/widgets/issues/502",
+      "repository": {
+        "nameWithOwner": "acme/widgets"
+      },
+      "timelineItems": {
+        "totalCount": 1,
+        "nodes": [
+          {
+            "createdAt": "2026-05-28T09:00:00Z",
+            "previousStatus": "",
+            "status": "Todo",
+            "actor": {
+              "login": "a-person"
+            },
+            "project": {
+              "number": 1,
+              "title": "Acme Delivery"
+            }
+          }
+        ]
+      }
+    },
+    "I_fixture503": {
+      "id": "I_fixture503",
+      "number": 503,
+      "title": "Filed after the rename",
+      "url": "https://github.com/acme/widgets/issues/503",
+      "repository": {
+        "nameWithOwner": "acme/widgets"
+      },
+      "timelineItems": {
+        "totalCount": 1,
+        "nodes": [
+          {
+            "createdAt": "2026-06-09T09:00:00Z",
+            "previousStatus": "",
+            "status": "Backlog",
+            "actor": {
+              "login": "a-person"
+            },
+            "project": {
+              "number": 1,
+              "title": "Acme Delivery"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

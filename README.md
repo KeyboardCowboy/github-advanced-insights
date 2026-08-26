@@ -105,10 +105,11 @@ Code and data are separate. Everything specific to *your* installation lives in
 
 ```
 workspace/
-  accounts.json     personal    which credential you use
-  projects.json     shareable   which boards to read
-  definitions/      shareable   the reports themselves
-  cache/            derived     regenerated on demand
+  accounts.json        personal    which credential you use
+  projects.json        shareable   which boards to read
+  status-history.json  shareable   what each board column has been called
+  definitions/         shareable   the reports themselves
+  cache/               derived     regenerated on demand
 ```
 
 It is created on first run. Set `GH_INSIGHTS_HOME` to keep it somewhere else, such as a
@@ -144,6 +145,38 @@ Editable through the UI or by hand; the two routes write the same files.
   node id.
 - **`definitions/*.json`** — one file per report, so two people adding two reports touch
   two different files and merge cleanly.
+- **`status-history.json`** — every name each Status column has been known by. Written on
+  each fetch and safe to edit; see below.
+
+### Renamed columns
+
+GitHub records a status change as the column's **name at the time**, as a bare string —
+`ProjectV2ItemStatusChangedEvent` carries no option id, and no other event type does either.
+So renaming a column orphans its whole history: the old events name a column the board no
+longer has, every ticket that arrived before the rename looks like it never entered the
+column, and the report quietly reports a fraction of what the board shows.
+
+Each fetch writes the board's current option ids and names to `status-history.json`, so any
+rename **after** the tool first reads a board is recognised: the id is unchanged, therefore
+it is the same column, therefore the same report. Nothing to configure.
+
+A rename that happened **before** the tool first saw the board is invisible to it, and no
+API call can recover it. Only a person who remembers can supply it, which is why the file is
+plain and hand-editable — add the old name to the front of that option's list:
+
+```json
+{
+  "boards": {
+    "my-board": { "f75ad846": ["Todo", "Backlog"] }
+  }
+}
+```
+
+Oldest first; the live name is last. The alias is picked up on the next fetch, and the report
+says so in its notes, because the number then rests on a fact GitHub does not record. A
+former name that another column uses today is ignored rather than trusted — otherwise a
+board that renamed "Todo" to "Backlog" and later made a fresh "Todo" would hand both
+columns' history to one report.
 
 A report definition:
 

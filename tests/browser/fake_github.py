@@ -142,6 +142,10 @@ def graphql(query, account=None):
         return {scope: {"projectV2": {
             "number": number,
             "title": BOARD_TITLE if number == 1 else "Acme Platform",
+            # Ids as well as names: the pipeline records these so a later rename
+            # can be recognised as one. Stable per name, as GitHub's are.
+            "field": {"options": [{"id": f"opt-{s.lower().replace(' ', '-')}", "name": s}
+                                  for s in BOARD_STATUSES]},
             "items": {
                 "totalCount": len(nodes),
                 "pageInfo": {"hasNextPage": False, "endCursor": None},

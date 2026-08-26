@@ -6,6 +6,9 @@
   },
   "filter": "status:\"In Progress\" is:open",
   "measure_status": "In Progress",
+  "measure_status_names": [
+    "In Progress"
+  ],
   "project": "acme-board",
   "issue_ids": [
     "I_fixture101",

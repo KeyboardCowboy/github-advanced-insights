@@ -13,7 +13,7 @@
     "notes": [
       "**Wall-clock days, not business days.** A three-week wait includes three weekends.",
       "**Only the current stint counts.** A ticket that left In Review and came back is aged from its latest entry, not its first.",
-      "**1 ticket has no recorded entry event** and are excluded from the counts: #203. This usually means their board history predates GitHub's status-event tracking."
+      "**1 ticket has no recorded entry event** and are excluded from the counts: #203. Either their board history predates GitHub's status-event tracking, or this column was renamed before the tool first read this board -- a rename leaves the old events naming a column that is gone, and only status-history.json can reconnect them."
     ]
   },
   "stats": [

@@ -83,7 +83,9 @@ python3 ticket_aging.py list              # what is defined
 In the browser, **Refresh all** at the top of the sidebar runs those same three stages for
 every report the sidebar is listing, one report after another. It refreshes what is on
 screen, so a board or account filter narrows what it touches, and one report failing does
-not leave the reports after it stale.
+not leave the reports after it stale. Failures report the reason rather than just a count —
+several reports failing for one cause, such as an expired token or a board that has moved,
+say so once — and stay on screen until dismissed, while a clean sweep clears itself.
 
 Every derived value — stats, histogram bins, batch flags, bar widths — is computed in
 `normalize`. The template does geometry and nothing else, so changing how a number is

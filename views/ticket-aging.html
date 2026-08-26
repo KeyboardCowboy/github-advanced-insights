@@ -208,14 +208,58 @@
   .refresh-note.error { color: var(--accent-rule); }
   /* Same control as the per-report Refresh, sized for the sidebar column. */
   .refresh-all { display: block; width: 100%; text-align: center; margin-bottom: 8px; }
-  .refresh-all-note {
-    font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .04em;
-    color: var(--ink-3); margin: -2px 0 8px; padding-left: 12px;
+
+  /* The sweep's outcome, in three nested elements because each one has a job
+     the others cannot do:
+       .sweep-note       a grid row animating 0fr -> 1fr, which opens to the
+                         panel's *natural* height -- a max-height transition
+                         would have to guess, and clip a long message
+       .sweep-note-body  the overflow:hidden/min-height:0 the grid trick needs
+       .sweep-note-inner the padding and the box, which cannot live on the body
+                         because padding does not collapse with the row
+     `visibility` is switched with a delay equal to the transition, so the panel
+     leaves the accessibility tree once closed but still animates on the way
+     out. Reduced-motion is handled globally at the bottom of this stylesheet. */
+  .sweep-note {
+    display: grid; grid-template-rows: 0fr; margin-bottom: 0; visibility: hidden;
+    transition: grid-template-rows .22s ease, margin-bottom .22s ease,
+                visibility 0s linear .22s;
   }
-  /* Nothing to say is the usual state; an empty paragraph would still take a
-     line and push the list down as soon as it filled. */
-  .refresh-all-note:empty { display: none; }
-  .refresh-all-note.error { color: var(--accent-rule); }
+  .sweep-note.is-open {
+    grid-template-rows: 1fr; margin-bottom: 8px; visibility: visible;
+    transition: grid-template-rows .22s ease, margin-bottom .22s ease,
+                visibility 0s;
+  }
+  .sweep-note-body {
+    min-height: 0; overflow: hidden; opacity: 0; transition: opacity .18s ease;
+  }
+  .sweep-note.is-open .sweep-note-body { opacity: 1; }
+  .sweep-note-inner { position: relative; padding: 0 18px 0 12px; }
+  /* A failure stays on screen, so it is worth the weight of a panel; a success
+     is gone in five seconds and would only flash a box at you. */
+  .sweep-note.error .sweep-note-inner {
+    padding: 8px 20px 9px 10px; border-radius: 4px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-left: 2px solid var(--accent-rule);
+  }
+  .sweep-note-summary, .sweep-note-detail {
+    font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .04em;
+    margin: 0;
+  }
+  .sweep-note-summary { color: var(--ink-3); }
+  .sweep-note.error .sweep-note-summary { color: var(--accent-rule); }
+  .sweep-note-detail {
+    color: var(--ink-2); margin-top: 5px; line-height: 1.5;
+    white-space: pre-line;   /* one line per distinct reason */
+  }
+  .sweep-note-detail:empty { display: none; }
+  .sweep-note-dismiss {
+    position: absolute; top: 4px; right: 4px; padding: 0 4px;
+    background: none; border: 0; cursor: pointer;
+    font: inherit; font-size: 14px; line-height: 1; color: var(--ink-3);
+  }
+  .sweep-note-dismiss:hover { color: var(--ink); }
+  .sweep-note-dismiss[hidden] { display: none; }
 
   /* ---- header ---- */
   .meta {
@@ -407,7 +451,16 @@
          exactly what is rendered below it, which is a narrower set than "every
          report" whenever a scope filter is on. -->
     <button type="button" class="refresh refresh-all" id="refresh-all">Refresh all</button>
-    <p class="refresh-all-note" id="refresh-all-note" role="status" aria-live="polite"></p>
+    <div class="sweep-note" id="sweep-note" role="status" aria-live="polite">
+      <div class="sweep-note-body">
+        <div class="sweep-note-inner">
+          <p class="sweep-note-summary" id="sweep-note-summary"></p>
+          <p class="sweep-note-detail" id="sweep-note-detail"></p>
+          <button type="button" class="sweep-note-dismiss" id="sweep-note-dismiss"
+                  aria-label="Dismiss this message" hidden>&times;</button>
+        </div>
+      </div>
+    </div>
     <div id="report-links"></div>
     <a class="create-link" href="/report">+ Create a report</a>
     <a class="settings-link" href="/settings">Settings</a>
@@ -852,7 +905,7 @@
         if (key === "account") scope.project = null;
         // "6 reports updated" is about the list that was on screen when the
         // sweep ran, not the one replacing it.
-        setSidebarNote("");
+        setSweepNote(null);
         drawScopeFilters();
         drawSidebar();
         // After drawScopeFilters, which clears a filter that has stopped
@@ -1099,10 +1152,42 @@
     });
   }
 
-  function setSidebarNote(message, isError) {
-    const note = $("refresh-all-note");
-    note.textContent = message || "";
-    note.classList.toggle("error", Boolean(isError));
+  // Long enough to read a short line without looking for it, short enough that
+  // it is gone before it becomes furniture.
+  const NOTE_TIMEOUT_MS = 5000;
+  let noteTimer = null;
+
+  /** Show the sweep's outcome, or pass nothing to close it.
+   *
+   *  A success clears itself; a failure stays until it is dismissed, and gets a
+   *  button to do that with.
+   *
+   *  That asymmetry is the whole of the first bug report against this feature.
+   *  Every report failed at once -- the boards' organization has an IP allow
+   *  list and the machine was not on it -- and the sidebar said "0 updated, 5
+   *  failed" and nothing else. The count named neither the cause nor the fix,
+   *  while the message that named both was on a title attribute nobody hovers.
+   *  So: the reason goes in the panel, and a message worth reading is left on
+   *  screen until it has been read. A sweep can take a minute, and the reader
+   *  is not necessarily watching when it ends.
+   */
+  function setSweepNote(state) {
+    clearTimeout(noteTimer);
+    const note = $("sweep-note");
+
+    if (!state) return note.classList.remove("is-open");
+
+    const { summary, detail = "", isError = false, title = "" } = state;
+    $("sweep-note-summary").textContent = summary;
+    $("sweep-note-detail").textContent = detail;
+    $("sweep-note-dismiss").hidden = !isError;
+    note.title = title;
+    note.classList.toggle("error", isError);
+    note.classList.add("is-open");
+
+    if (!isError) {
+      noteTimer = setTimeout(() => setSweepNote(null), NOTE_TIMEOUT_MS);
+    }
   }
 
   /** Mark both refresh controls busy or idle, and redraw what depends on that. */
@@ -1171,7 +1256,7 @@
     const label = button.textContent;
     setBusy(true);
     setNote("");
-    setSidebarNote("");
+    setSweepNote(null);
 
     let done = 0;
     const failures = [];
@@ -1193,15 +1278,21 @@
 
     button.textContent = label;
     setBusy(false);
-    // The count is the outcome and fits the sidebar; which report failed and
-    // why does not, so it goes on the title where it can be read on demand.
-    setSidebarNote(
-      failures.length
-        ? `${done} updated, ${failures.length} failed`
-        : `${done} report${done === 1 ? "" : "s"} updated`,
-      failures.length > 0);
-    $("refresh-all-note").title =
-      failures.map(f => `${f.slug}: ${f.message}`).join("\n");
+    if (!failures.length) {
+      return setSweepNote({ summary: `${done} report${done === 1 ? "" : "s"} updated` });
+    }
+
+    // Five reports failing for one reason is one problem, not five: an expired
+    // token, a board that moved, a network that refuses the whole organization.
+    // The panel names each distinct cause once. The per-report breakdown stays
+    // on the title, for the case where they genuinely differ.
+    const reasons = [...new Set(failures.map(f => f.message))];
+    setSweepNote({
+      summary: `${done} updated, ${failures.length} failed`,
+      detail: reasons.join("\n"),
+      isError: true,
+      title: failures.map(f => `${f.slug}: ${f.message}`).join("\n"),
+    });
   }
 
   async function boot() {
@@ -1252,6 +1343,7 @@
     drawScopeFilters();
     $("refresh").addEventListener("click", refreshCurrent);
     $("refresh-all").addEventListener("click", refreshAll);
+    $("sweep-note-dismiss").addEventListener("click", () => setSweepNote(null));
 
     // Read before loading the report, because selectReport records that the
     // report view is the current one -- checking afterwards would only ever

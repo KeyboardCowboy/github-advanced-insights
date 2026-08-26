@@ -4,6 +4,18 @@ about: A new capability, with a user story and justification
 labels: '#Feature'
 ---
 
+### User Story
+<!--
+The classic three-part form. "So that" is the part that earns the work: a story
+that cannot finish that clause is usually a solution looking for a problem.
+-->
+
+**As a**
+
+**I want**
+
+**So that**
+
 ### What problem does this solve?
 <!-- The situation you are in, not the solution you have in mind. -->
 
@@ -15,6 +27,11 @@ labels: '#Feature'
 
 ### Alternatives considered?
 <!-- Including doing nothing, if that was a real option. -->
+
+### Acceptance Criteria
+<!-- Complete the sentence, "when this issue is complete..." -->
+- [ ]
+- [ ]
 
 ---
 

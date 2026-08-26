@@ -41,7 +41,9 @@ up. The stages are separate enough that this narrows the search a lot.
 ### References/Screenshots
 
 ### Acceptance Criteria
-<!-- Complete the sentence "When this issue is complete, ..." -->
+<!-- Complete the sentence, "when this issue is complete..." -->
+- [ ]
+- [ ]
 
 ---
 

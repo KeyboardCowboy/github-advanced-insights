@@ -4,12 +4,12 @@ about: Generic work item
 labels: '#Task'
 ---
 
-## What needs doing?
+### What needs doing?
 
-## Why?
+### Why?
 <!-- Context a stranger would need. The reason is rarely obvious later. -->
 
-## Acceptance Criteria
+### Acceptance Criteria
 <!-- Complete the sentence, "when this issue is complete..." -->
 - [ ]
 - [ ]

@@ -581,9 +581,9 @@ class ProjectDashboard(BrowserTest):
 class FooterNamesTheRightBoard(BrowserTest):
     """The footer used to name one particular board, hardcoded.
 
-    It read `nyulh/ContentHub-Board` for every reader of every report -- wrong
-    for anyone but its author, and it carried an internal board name into
-    published pages and any shared HTML.
+    It named its author's own internal board for every reader of every report --
+    wrong for anyone but them, and it carried that name into published pages and
+    into any HTML shared from here.
     """
 
     PREBUILD_REPORTS = ("baseline",)
@@ -600,6 +600,10 @@ class FooterNamesTheRightBoard(BrowserTest):
         expect(self.page.locator("#footer")).to_have_text("ticket_aging.py")
 
     def test_no_board_name_is_baked_into_the_page(self):
+        # The two fragments of that board's name are spelled out here on
+        # purpose, and this is the only place in the repository that should
+        # carry them: asserting a particular name never reaches the page is not
+        # something you can do without naming it. Leave them.
         self.goto("/")
         html = self.page.content()
         for leaked in ("nyulh", "ContentHub"):

@@ -206,6 +206,16 @@
   .edit-link:hover { color: var(--series); }
   .refresh-note { font-style: normal; text-transform: none; letter-spacing: .04em; }
   .refresh-note.error { color: var(--accent-rule); }
+  /* Same control as the per-report Refresh, sized for the sidebar column. */
+  .refresh-all { display: block; width: 100%; text-align: center; margin-bottom: 8px; }
+  .refresh-all-note {
+    font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .04em;
+    color: var(--ink-3); margin: -2px 0 8px; padding-left: 12px;
+  }
+  /* Nothing to say is the usual state; an empty paragraph would still take a
+     line and push the list down as soon as it filled. */
+  .refresh-all-note:empty { display: none; }
+  .refresh-all-note.error { color: var(--accent-rule); }
 
   /* ---- header ---- */
   .meta {
@@ -393,6 +403,11 @@
       <button type="button" class="section-link" id="dashboard-link">Dashboard</button>
     </h3>
     <h3 class="sidebar-section">Reports</h3>
+    <!-- Above the list because it acts on the list: what it refreshes is
+         exactly what is rendered below it, which is a narrower set than "every
+         report" whenever a scope filter is on. -->
+    <button type="button" class="refresh refresh-all" id="refresh-all">Refresh all</button>
+    <p class="refresh-all-note" id="refresh-all-note" role="status" aria-live="polite"></p>
     <div id="report-links"></div>
     <a class="create-link" href="/report">+ Create a report</a>
     <a class="settings-link" href="/settings">Settings</a>
@@ -721,6 +736,11 @@
   const VIEW_KEY = "ticket-aging:view";
   let summaries = [];
   let currentSlug = null;
+  // A fetch is in flight, from either refresh control. Both are disabled while
+  // it runs: the server refreshes under a single lock, so a second request
+  // would sit and wait anyway, and the page would have two sets of progress
+  // text disagreeing about what is happening.
+  let busy = false;
 
   // Compact freshness for the sidebar. The header carries the full timestamp;
   // here the useful question is only "how stale is this?".
@@ -830,6 +850,9 @@
         // fall back to. Cleared here and re-chosen by drawScopeFilters, which
         // knows which boards the new account actually offers.
         if (key === "account") scope.project = null;
+        // "6 reports updated" is about the list that was on screen when the
+        // sweep ran, not the one replacing it.
+        setSidebarNote("");
         drawScopeFilters();
         drawSidebar();
         // After drawScopeFilters, which clears a filter that has stopped
@@ -855,14 +878,26 @@
   }
 
   function drawSidebar() {
+    // The sub-line normally answers "how stale is this?". During a sweep it
+    // answers "is this one being fetched right now?" instead, which is the more
+    // useful question while the answer to the first is about to change.
+    const subLine = report => {
+      if (report.refreshing) return "refreshing&hellip;";
+      // Said once. A report that has never been fetched has no count and no
+      // timestamp for the same reason, and reading it back twice looked like
+      // two separate facts.
+      if (report.count === null) return "not fetched";
+      return `${report.count} tickets`
+        + ` &middot; ${escapeHtml(relativeAge(report.updated_iso))}`;
+    };
+
     const link = report => `
       <button type="button" class="report-link" draggable="true"
               data-slug="${escapeHtml(report.slug)}"
               aria-current="${report.slug === currentSlug}"
               title="Drag to reorder, or Alt+Up / Alt+Down">
         <span class="name">${escapeHtml(report.title)}</span>
-        <span class="sub">${report.count === null ? "not fetched"
-          : `${report.count} tickets`} &middot; ${escapeHtml(relativeAge(report.updated_iso))}</span>
+        <span class="sub">${subLine(report)}</span>
       </button>`;
 
     // Filtering by account and project replaced grouping: with dropdowns the
@@ -871,6 +906,18 @@
     $("report-links").innerHTML = shown.length
       ? shown.map(link).join("")
       : '<p class="sidebar-label">No reports here</p>';
+
+    // Refresh all acts on this list, so it is described by this list -- and it
+    // has nothing to do when a filter has emptied it. `busy` keeps a redraw
+    // mid-sweep from re-enabling the button that started the sweep.
+    const refreshAllButton = $("refresh-all");
+    refreshAllButton.disabled = busy || shown.length === 0;
+    refreshAllButton.title = shown.length
+      ? `Refresh the ${shown.length} report(s) listed here, one at a time`
+      : "No reports to refresh";
+    // The list rewrites itself repeatedly during a sweep; this is what tells a
+    // screen reader to wait for it to settle rather than read every pass.
+    $("report-links").setAttribute("aria-busy", String(busy));
 
     $("report-links").querySelectorAll(".report-link").forEach(button => {
       button.addEventListener("click", () => selectReport(button.dataset.slug));
@@ -1052,31 +1099,109 @@
     });
   }
 
+  function setSidebarNote(message, isError) {
+    const note = $("refresh-all-note");
+    note.textContent = message || "";
+    note.classList.toggle("error", Boolean(isError));
+  }
+
+  /** Mark both refresh controls busy or idle, and redraw what depends on that. */
+  function setBusy(value) {
+    busy = value;
+    $("refresh").disabled = busy;
+    drawSidebar();   // owns the Refresh all button's disabled state
+  }
+
+  /** Run one report's pipeline and fold the result back into the page.
+   *
+   *  Shared by both controls so a report refreshed from the sidebar and one
+   *  refreshed from its own header end up in exactly the same state. Throws on
+   *  failure; the caller decides whether that stops everything.
+   */
+  async function refreshOne(slug) {
+    const response = await fetch(`/api/reports/${slug}/refresh`, { method: "POST" });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.message || "refresh failed");
+
+    // Keep the sidebar's freshness line in step with what was just fetched.
+    const summary = summaries.find(r => r.slug === slug);
+    if (summary) {
+      summary.updated_display = payload.header.updated_display;
+      summary.updated_iso = payload.header.updated_iso;
+      summary.count = payload.rows.length;
+    }
+    // Only when it is the report actually on screen: rendering underneath the
+    // dashboard would redraw a hidden view and take the footer with it.
+    if (slug === currentSlug && !$("report-view").hidden) render(payload);
+  }
+
   async function refreshCurrent() {
-    const button = $("refresh");
-    button.disabled = true;
+    setBusy(true);
     setNote("fetching from GitHub...");
 
     try {
-      const response = await fetch(`/api/reports/${currentSlug}/refresh`, { method: "POST" });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.message || "refresh failed");
-
-      render(payload);
-      // Keep the sidebar's freshness line in step with what was just rendered.
-      const summary = summaries.find(r => r.slug === currentSlug);
-      if (summary) {
-        summary.updated_display = payload.header.updated_display;
-        summary.updated_iso = payload.header.updated_iso;
-        summary.count = payload.rows.length;
-      }
-      drawSidebar();
+      await refreshOne(currentSlug);
       setNote("up to date");
     } catch (error) {
       setNote(error.message, true);
     } finally {
-      button.disabled = false;
+      setBusy(false);
     }
+  }
+
+  /** Refresh every report the sidebar is listing, one after another.
+   *
+   *  #52: a few days away leaves every report stale, and refreshing them one
+   *  button at a time is the whole of the chore.
+   *
+   *  Sequential rather than parallel, for three reasons: the server holds a
+   *  single refresh lock, so parallel requests would queue there regardless;
+   *  each report costs a burst of GraphQL calls against the same rate limit;
+   *  and one at a time is what lets the sidebar say which report is being
+   *  fetched and how many are left.
+   *
+   *  A failure does not stop the sweep. The reports are independent, and one
+   *  board with a bad filter should not leave the other five stale.
+   */
+  async function refreshAll() {
+    const queue = visibleSummaries().map(r => r.slug);
+    if (busy || !queue.length) return;
+
+    const button = $("refresh-all");
+    const label = button.textContent;
+    setBusy(true);
+    setNote("");
+    setSidebarNote("");
+
+    let done = 0;
+    const failures = [];
+    for (const slug of queue) {
+      const summary = summaries.find(r => r.slug === slug);
+      if (summary) summary.refreshing = true;
+      button.textContent = `Refreshing ${done + 1}/${queue.length}`;
+      drawSidebar();
+
+      try {
+        await refreshOne(slug);
+        done += 1;
+      } catch (error) {
+        failures.push({ slug, message: error.message });
+      } finally {
+        if (summary) delete summary.refreshing;
+      }
+    }
+
+    button.textContent = label;
+    setBusy(false);
+    // The count is the outcome and fits the sidebar; which report failed and
+    // why does not, so it goes on the title where it can be read on demand.
+    setSidebarNote(
+      failures.length
+        ? `${done} updated, ${failures.length} failed`
+        : `${done} report${done === 1 ? "" : "s"} updated`,
+      failures.length > 0);
+    $("refresh-all-note").title =
+      failures.map(f => `${f.slug}: ${f.message}`).join("\n");
   }
 
   async function boot() {
@@ -1126,6 +1251,7 @@
 
     drawScopeFilters();
     $("refresh").addEventListener("click", refreshCurrent);
+    $("refresh-all").addEventListener("click", refreshAll);
 
     // Read before loading the report, because selectReport records that the
     // report view is the current one -- checking afterwards would only ever

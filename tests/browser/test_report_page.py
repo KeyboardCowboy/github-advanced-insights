@@ -12,6 +12,7 @@ those controls exist for.
 import json
 import unittest
 
+from tests.browser import fake_github
 from tests.browser.harness import BrowserTest, expect
 
 
@@ -576,6 +577,286 @@ class ProjectDashboard(BrowserTest):
         self.goto("/")
         expect(self.page.locator("#report-view")).to_be_visible()
         expect(self.page.locator("#dashboard-view")).to_be_hidden()
+
+
+def clear_cached_models(workspace):
+    """Drop any view models the fixture workspace was copied in with.
+
+    `normalize` writes into `tests/fixtures/workspace/cache` when it is run
+    outside the harness, and those files are gitignored rather than deleted --
+    so a machine that has run it has them and CI does not. A leftover model
+    makes a report look already fetched, which is exactly what a refresh test
+    must not start from.
+    """
+    for stale in (workspace / "cache").glob("*-view-model.json"):
+        stale.unlink()
+
+
+class RefreshAllReports(BrowserTest):
+    """One button that brings every listed report up to date (#52).
+
+    Refreshing was per-report only, so a few days away meant opening each report
+    and clicking Refresh in turn. The sweep runs the real pipeline against
+    `fake_github` -- fetch, normalize and build, per report -- rather than a
+    stubbed route standing in for it, so what these assert is that the reports
+    on disk actually changed.
+    """
+
+    PREBUILD_REPORTS = ("baseline",)
+
+    @classmethod
+    def prepare_workspace(cls):
+        clear_cached_models(cls.workspace)
+
+    def setUp(self):
+        super().setUp()
+        self.goto("/")
+
+    def sub_lines(self):
+        return self.page.locator(".report-link .sub").all_text_contents()
+
+    def test_the_button_sits_under_the_heading_and_above_the_list(self):
+        """Where #52 asked for it, and where it makes sense: it acts on the
+        list, so it reads as belonging to the list."""
+        sidebar = self.page.locator(".sidebar > *").evaluate_all(
+            "els => els.map(e => e.id || e.textContent.trim())")
+        self.assertEqual(sidebar[sidebar.index("Reports") + 1], "refresh-all")
+        self.assertLess(sidebar.index("refresh-all"), sidebar.index("report-links"))
+
+    def test_it_refreshes_every_report_in_the_list(self):
+        expect(self.page.locator(".report-link")).to_have_count(6)
+        self.page.click("#refresh-all")
+
+        expect(self.page.locator("#sweep-note-summary")).to_have_text("6 reports updated")
+        for sub in self.sub_lines():
+            self.assertIn("just now", sub, "a report was left stale by the sweep")
+        self.assertNoPageErrors()
+
+    def test_every_report_is_written_to_the_cache_not_just_drawn(self):
+        # Only 'baseline' is prebuilt, so a view model for each of the other
+        # five is the evidence that the pipeline really ran per report.
+        self.page.click("#refresh-all")
+        expect(self.page.locator("#sweep-note-summary")).to_have_text("6 reports updated")
+
+        models = sorted(p.name for p in (self.workspace / "cache").glob("*-view-model.json"))
+        self.assertEqual(models, [
+            "baseline-view-model.json", "batch-day-view-model.json",
+            "empty-view-model.json", "multi-repo-view-model.json",
+            "no-entry-event-view-model.json", "overflow-view-model.json",
+        ])
+
+    def test_the_button_goes_back_to_offering_the_sweep_afterwards(self):
+        self.page.click("#refresh-all")
+        expect(self.page.locator("#sweep-note-summary")).to_have_text("6 reports updated")
+
+        expect(self.page.locator("#refresh-all")).to_have_text("Refresh all")
+        expect(self.page.locator("#refresh-all")).to_be_enabled()
+        # The per-report button is disabled for the duration too, since the
+        # server refreshes under one lock. It has to come back with it.
+        expect(self.page.locator("#refresh")).to_be_enabled()
+
+    def test_a_success_shows_and_then_clears_itself(self):
+        """Nothing went wrong, so the note is an acknowledgement, not a record.
+
+        Leaving it up turns it into furniture: it would still read "6 reports
+        updated" tomorrow, describing a sweep nobody remembers running.
+        """
+        self.page.click("#refresh-all")
+        expect(self.page.locator("#sweep-note-summary")).to_be_visible()
+
+        # Longer than NOTE_TIMEOUT_MS, since the clock starts when the sweep
+        # ends rather than when the click happened.
+        expect(self.page.locator("#sweep-note-summary")).not_to_be_visible(timeout=9000)
+
+    def test_the_panel_opens_and_closes_on_a_transition(self):
+        """Asserted as a declaration, not as a measurement.
+
+        Sampling the height mid-flight is the obvious test and the flaky one:
+        it fails on a loaded CI runner for reasons that have nothing to do with
+        this page. Checking that the transition is declared catches what
+        actually regresses, which is someone removing it.
+        """
+        declared = self.page.evaluate(
+            "getComputedStyle(document.getElementById('sweep-note')).transitionProperty")
+        self.assertIn("grid-template-rows", declared)
+
+    def test_a_success_offers_no_dismiss_button(self):
+        # It closes on its own, so a control to close it is one more thing on
+        # screen that does not need to be there.
+        self.page.click("#refresh-all")
+        expect(self.page.locator("#sweep-note-summary")).to_be_visible()
+        expect(self.page.locator("#sweep-note-dismiss")).to_be_hidden()
+
+    def test_it_works_from_the_dashboard_too(self):
+        # The sweep belongs to the sidebar, which the dashboard shares. Only the
+        # per-report controls are about a single report.
+        self.page.click("#dashboard-link")
+        expect(self.page.locator("#controls")).to_be_hidden()
+
+        self.page.click("#refresh-all")
+        expect(self.page.locator("#sweep-note-summary")).to_have_text("6 reports updated")
+        expect(self.page.locator("#dashboard-view")).to_be_visible()
+        self.assertNoPageErrors()
+
+
+class RefreshAllRedrawsTheOpenReport(BrowserTest):
+    """A class of its own, because it is about the state before the sweep.
+
+    The workspace is shared across a class's tests, so a second test asserting
+    on the fixture's timestamp would be asserting on whatever the first test
+    left behind.
+    """
+
+    PREBUILD_REPORTS = ("baseline",)
+
+    @classmethod
+    def prepare_workspace(cls):
+        clear_cached_models(cls.workspace)
+
+    def test_the_chart_on_screen_is_redrawn_and_not_only_the_sidebar(self):
+        # Otherwise the sweep updates the list underneath a chart still showing
+        # the numbers it was drawn with.
+        self.goto("/")
+        self.page.click('.report-link[data-slug="baseline"]')
+        expect(self.page.locator("#meta")).to_contain_text("15 Jun 2026")
+
+        self.page.click("#refresh-all")
+        expect(self.page.locator("#sweep-note-summary")).to_have_text("6 reports updated")
+        expect(self.page.locator("#meta")).not_to_contain_text("15 Jun 2026")
+
+
+class RefreshAllRespectsTheFilters(BrowserTest):
+    """The sweep refreshes the list under it, not every report on disk.
+
+    The sidebar shows one board at a time, and the button sits inside that list.
+    Refreshing boards that are not on screen would spend a second account's rate
+    limit on reports the reader cannot see, and the progress count would tick
+    past reports that are not in the list it is counting.
+    """
+
+    PREBUILD_REPORTS = ("baseline",)
+
+    prepare_workspace = ScopeFilters.__dict__["prepare_workspace"]
+
+    def test_a_board_that_is_filtered_out_is_left_alone(self):
+        self.goto("/")
+        expect(self.page.locator("#scope-project")).to_have_value("acme-board")
+        expect(self.page.locator(".report-link")).to_have_count(6)
+
+        self.page.click("#refresh-all")
+        expect(self.page.locator("#sweep-note-summary")).to_have_text("6 reports updated")
+
+        # beta-report is the one report on the other board, and it has never
+        # been fetched -- so a model for it would mean the sweep reached it.
+        self.assertFalse(
+            (self.workspace / "cache" / "beta-report-view-model.json").exists(),
+            "the sweep refreshed a report the sidebar was not listing")
+
+    def test_switching_boards_drops_the_outcome_of_the_last_sweep(self):
+        # "6 reports updated" describes the list that was on screen, not the one
+        # replacing it.
+        self.goto("/")
+        self.page.click("#refresh-all")
+        expect(self.page.locator("#sweep-note-summary")).to_have_text("6 reports updated")
+
+        self.page.select_option("#scope-project", "beta-board")
+        expect(self.page.locator("#sweep-note-summary")).not_to_be_visible()
+
+
+class RefreshAllSurvivesAFailedReport(BrowserTest):
+    """Failures must not stop the sweep, and must say why they happened.
+
+    Two broken reports rather than one, because that is the shape the first bug
+    report against this feature took: every report on one board failed at once,
+    for a single cause outside the tool -- the organization had an IP allow list
+    and the machine was not on it. The reports are independent, so stopping at
+    the first failure would be the worst of both outcomes: some refreshed, no
+    obvious sign of which.
+    """
+
+    @classmethod
+    def prepare_workspace(cls):
+        clear_cached_models(cls.workspace)
+        # 'broken' and 'broken-too' sort between 'batch-day' and 'empty', so the
+        # sweep hits them with reports on both sides -- the ones after are the
+        # point. Both fail the same way, which is what the panel has to
+        # summarise without repeating itself.
+        definition = json.loads(
+            (cls.workspace / "definitions" / "baseline.json").read_text())
+        definition["additional_filter"] = fake_github.FAILING_QUALIFIER
+        for slug, title in (("broken", "Broken Report"),
+                            ("broken-too", "Broken Report Two")):
+            (cls.workspace / "definitions" / f"{slug}.json").write_text(
+                json.dumps({**definition, "copy": {"title": title}}))
+
+    def setUp(self):
+        super().setUp()
+        self.goto("/")
+
+    def test_the_reports_after_the_failure_are_still_refreshed(self):
+        expect(self.page.locator(".report-link")).to_have_count(8)
+        self.page.click("#refresh-all")
+        expect(self.page.locator("#sweep-note-summary")).to_have_text("6 updated, 2 failed")
+
+        for slug in ("baseline", "empty", "overflow"):
+            self.assertTrue(
+                (self.workspace / "cache" / f"{slug}-view-model.json").exists(),
+                f"{slug} was left stale by a failure earlier in the sweep")
+
+    def test_the_panel_names_the_reason_and_not_only_the_count(self):
+        """The count alone is what made a working feature look broken.
+
+        "0 updated, 5 failed" names neither the cause nor the fix. The message
+        that named both was on a title attribute, which nobody hovers.
+        """
+        self.page.click("#refresh-all")
+        expect(self.page.locator("#sweep-note.error")).to_have_count(1)
+        expect(self.page.locator("#sweep-note-detail")).to_have_text(
+            "Simulated API failure.")
+
+    def test_one_cause_shared_by_several_reports_is_stated_once(self):
+        # Two reports, one reason. Repeating it per report would bury the fix
+        # in a list, which is exactly what it is not.
+        self.page.click("#refresh-all")
+        expect(self.page.locator("#sweep-note-summary")).to_have_text("6 updated, 2 failed")
+        self.assertEqual(
+            self.page.locator("#sweep-note-detail").text_content(),
+            "Simulated API failure.")
+
+    def test_the_per_report_breakdown_is_still_available(self):
+        # Deduplicated in the panel, in full on the title, for the case where
+        # the reports genuinely failed for different reasons.
+        self.page.click("#refresh-all")
+        expect(self.page.locator("#sweep-note")).to_have_attribute(
+            "title",
+            "broken: Simulated API failure.\nbroken-too: Simulated API failure.")
+
+    def test_a_failure_stays_put_rather_than_timing_out(self):
+        """A sweep can take a minute, and the reader may not be watching.
+
+        A message that fades is a message nobody read, which is how this
+        feature's first real failure went unexplained.
+        """
+        self.page.click("#refresh-all")
+        expect(self.page.locator("#sweep-note-detail")).to_be_visible()
+
+        self.page.wait_for_timeout(7000)   # comfortably past the success timeout
+        expect(self.page.locator("#sweep-note-detail")).to_be_visible()
+
+    def test_a_failure_can_be_dismissed(self):
+        self.page.click("#refresh-all")
+        expect(self.page.locator("#sweep-note-dismiss")).to_be_visible()
+
+        self.page.click("#sweep-note-dismiss")
+        expect(self.page.locator("#sweep-note-detail")).not_to_be_visible()
+        self.assertNoPageErrors()
+
+    def test_the_report_that_failed_still_says_it_has_no_data(self):
+        self.page.click("#refresh-all")
+        expect(self.page.locator("#sweep-note-summary")).to_have_text("6 updated, 2 failed")
+        expect(self.page.locator('.report-link[data-slug="broken"] .sub')
+               ).to_have_text("not fetched")
+        self.assertNoPageErrors()
 
 
 class FooterNamesTheRightBoard(BrowserTest):

@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "skills": {
+    "decodie-analyze": {
+      "source": "owenbush/decodie-skill",
+      "sourceType": "github",
+      "skillPath": "skills/decodie-analyze/SKILL.md",
+      "computedHash": "7f5520437dff77e8f83a2328adbdbe52f9a2c7abe7c5b663f33026456704e99d"
+    },
+    "decodie-ask": {
+      "source": "owenbush/decodie-skill",
+      "sourceType": "github",
+      "skillPath": "skills/decodie-ask/SKILL.md",
+      "computedHash": "ea5d0490b69e24da37b49c7138eac8a0d0d2135ddcf78c380eb2365cee874052"
+    },
+    "decodie-explain": {
+      "source": "owenbush/decodie-skill",
+      "sourceType": "github",
+      "skillPath": "skills/decodie-explain/SKILL.md",
+      "computedHash": "e11f3bcbabd1189b7c146c6621e4a00bc74c6b20be0e48545964d30cda3cc61d"
+    },
+    "decodie-flag-stale": {
+      "source": "owenbush/decodie-skill",
+      "sourceType": "github",
+      "skillPath": "skills/decodie-flag-stale/SKILL.md",
+      "computedHash": "26ec96659d46ff5f630b612b5ca6dd5cc04a9c5311e69e6f9f5900f99a94d6b9"
+    },
+    "decodie-observe": {
+      "source": "owenbush/decodie-skill",
+      "sourceType": "github",
+      "skillPath": "skills/decodie-observe/SKILL.md",
+      "computedHash": "2a50edfae97cb3d55296e5fd407009f7e0937762030fb84451e249341df69f8f"
+    },
+    "decodie-overview": {
+      "source": "owenbush/decodie-skill",
+      "sourceType": "github",
+      "skillPath": "skills/decodie-overview/SKILL.md",
+      "computedHash": "916708461ce5dd3cb6892e347e5cf71851fcafb51e60e09ea6579f3d34897ba0"
+    },
+    "decodie-verify": {
+      "source": "owenbush/decodie-skill",
+      "sourceType": "github",
+      "skillPath": "skills/decodie-verify/SKILL.md",
+      "computedHash": "196d756e9778175036864445788b94d1c2ce7db5e6f30a967cf646e77bc8c48c"
+    }
+  }
+}

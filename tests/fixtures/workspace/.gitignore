@@ -1,0 +1,7 @@
+# Personal: maps an account id to *your* credential source. Sharing this would
+# hand a teammate your login rather than theirs. The ids referenced by
+# projects.json are the shared contract; this file is how you satisfy them.
+accounts.json
+
+# Derived: refetched on demand.
+cache/
